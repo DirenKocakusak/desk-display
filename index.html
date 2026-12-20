@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk display</title>
+<meta name="claude:search" content="An always-on desk display for an old phone on a charging stand. It shows a large clock, the date, current weather with a 12-hour rain forecast, and rotates between upcoming calendar events, a top-three to-do list, countdowns and a photo frame. It shows what is playing on Spotify with playback controls and a picker for playlists, liked songs, recent tracks and search. It has a focus timer and a night mode that dims to a small drifting clock and then goes black. Dark plum ground, soft white type and rose accents, like a bedside smart display.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120a16;--card:#1d1223;--line:#33243c;--ink:#e9dfe8;--soft:#b5a6b8;--dusk:#8f7aa8;--rose:#ff8fa3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;font-size:16px;color:var(--ink)}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.hint{color:var(--soft);font-size:15px;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(14px,3vw,32px);padding:clamp(14px,4vh,28px) clamp(16px,3vw,32px);transition:transform 3s ease}
+#now{display:flex;flex-direction:column;justify-content:center;gap:clamp(4px,1.5vh,12px)}
+#clock{font:200 min(36vh,19vw)/.9 "Inter Tight",system-ui,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#ap{font-size:.2em;letter-spacing:0;color:var(--dusk);margin-left:.15em;font-weight:300}
+#date{font-size:clamp(16px,5vh,24px);color:var(--soft)}
+#wx{display:flex;align-items:center;gap:12px;min-height:48px}
+#wx svg{width:clamp(34px,10vh,52px);height:auto;flex:none}
+#wx .t{font:300 clamp(28px,11vh,52px)/1 "Inter Tight",system-ui,sans-serif}
+#wx .c{font-size:15px;line-height:1.3}#wx small{color:var(--soft);font-size:13px}
+#rain{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:clamp(40px,12vh,70px);align-items:end}
+#rain div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:3px}
+#rain i{display:block;background:var(--dusk);border-radius:3px;opacity:.75}
+#rain i.wet{background:var(--rose);opacity:1}
+#rain b{font-size:11px;font-weight:400;color:var(--soft);height:13px;line-height:13px}
+#rainsum{font-size:14px;color:var(--soft);margin:0}
+@media (orientation:portrait){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#clock{font-size:24vw}}
+</style>
+<div id="app">
+  <section id="now">
+    <div id="clock"><span id="hm">--:--</span><span id="ap"></span></div>
+    <div id="date"></div>
+    <div id="wx"><p class="hint">Loading weather…</p></div>
+    <div id="rain"></div>
+    <p id="rainsum"></p>
+  </section>
+
+  <style>
+  #panel{position:relative;background:var(--card);border-radius:26px;padding:clamp(16px,4vh,26px) clamp(16px,2.5vw,26px) 34px;overflow:hidden;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+  #panel h2{margin:0;font-size:14px;font-weight:500;color:var(--dusk)}
+  #panel .big{font:300 clamp(24px,8vh,40px)/1.1 "Inter Tight",system-ui,sans-serif;margin:0}
+  #panel .when{margin:0;color:var(--soft)}#panel .when strong{color:var(--rose);font-weight:500}
+  #panel .cur,#panel .allday{margin:0;font-size:14px;color:var(--soft)}
+  #panel ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+  .later li{display:flex;gap:12px;font-size:15px}.later span{color:var(--dusk);min-width:4.5em}
+  .todo li{display:flex;align-items:center;gap:14px;font-size:clamp(17px,5.5vh,24px);min-height:44px}
+  .todo li::before{content:"";flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--dusk)}
+  .todo li.done{color:var(--soft);text-decoration:line-through}.todo li.done::before{background:var(--rose);border-color:var(--rose)}
+  .cd li{display:flex;align-items:center;gap:16px}
+  .cd b{font:300 clamp(28px,9vh,44px)/1 "Inter Tight",system-ui,sans-serif;min-width:2.2em;text-align:right;color:var(--rose)}
+  .cd span{display:flex;flex-direction:column;font-size:17px}.cd small{color:var(--soft);font-size:13px}
+  #panel.photo{padding:0}#panel.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s}
+  #dots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:7px}
+  #dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}#dots i.on{background:var(--soft)}
+  #tools{position:fixed;top:6px;right:6px;display:flex;gap:2px;opacity:.4}
+  #tools button{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+  #tools svg{width:22px;height:22px}
+  #fpill{position:fixed;top:12px;left:16px;font-size:14px;color:var(--rose);display:none;background:none;border:0;padding:6px 0;cursor:pointer}
+  </style>
+  <section id="panel" aria-live="polite"></section>
+</div>
+
+<div id="tools">
+  <button id="bfocus" aria-label="Focus timer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg></button>
+  <button id="bset" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+</div>
+<button id="fpill"></button>
+
+<style>
+#night{position:fixed;display:none;font:200 64px/1 "Inter Tight",system-ui,sans-serif;color:#5e4c66;font-variant-numeric:tabular-nums;transition:left 3s,top 3s}
+body.ndim,body.noff{background:#000}
+body.ndim #app,body.noff #app,body.ndim #tools,body.noff #tools,body.ndim #fpill,body.noff #fpill{display:none!important}
+body.ndim #night{display:block}
+body.peek #app{opacity:.5}
+</style>
+<div id="night"></div>
+
+<style>
+.ov{position:fixed;inset:0;background:var(--bg);display:none;z-index:5}
+.ov.open{display:flex}
+#focus{flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,16px);padding:16px}
+#ring{position:relative;width:min(56vh,70vw);aspect-ratio:1}
+#ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#ring circle{fill:none;stroke-width:3}
+#ring .bgc{stroke:var(--line)}#ring .fgc{stroke:var(--rose);stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+#ftime{position:absolute;inset:0;display:grid;place-items:center;font:200 min(15vh,17vw)/1 "Inter Tight",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#fstate{margin:0;color:var(--soft);font-size:15px;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip,.btn{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.chip.on{border-color:var(--rose);color:var(--rose)}
+.btn.main{background:var(--rose);border-color:var(--rose);color:#1a0f1f;font-weight:600}
+@media (orientation:landscape) and (max-height:500px){#focus{flex-direction:row;flex-wrap:wrap;align-content:center}#fside{display:flex;flex-direction:column;gap:12px;max-width:340px}}
+</style>
+<div id="focus" class="ov" role="dialog" aria-label="Focus timer">
+  <div id="ring"><svg viewBox="0 0 100 100"><circle class="bgc" cx="50" cy="50" r="45"/><circle id="fgc" class="fgc" cx="50" cy="50" r="45"/></svg><div id="ftime">25:00</div></div>
+  <div id="fside">
+    <p id="fstate">Ready when you are</p>
+    <div class="row" id="fpre"></div>
+    <div class="row"><button class="btn main" id="fgo">Start</button><button class="btn" id="freset">Reset</button><button class="btn" id="fclose">Close</button></div>
+  </div>
+</div>
+
+<style>
+.np{display:flex;gap:14px;align-items:center}
+.np img{width:clamp(72px,26vh,120px);aspect-ratio:1;border-radius:14px;object-fit:cover;flex:none}
+.np div{display:flex;flex-direction:column;gap:2px}
+.song{font:300 clamp(20px,6.5vh,30px)/1.15 "Inter Tight",system-ui,sans-serif;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.artist{margin:0;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:4px}.prog i{display:block;height:100%;width:0;background:var(--rose)}
+.mctl{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:auto}
+.mctl button{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:none;display:grid;place-items:center;cursor:pointer}
+.mctl .pp{width:60px;height:60px;background:var(--rose);border-color:var(--rose);color:#1a0f1f}
+.mctl .txt{width:auto;padding:0 18px;border-radius:26px}
+#music{flex-direction:column;padding:10px 16px 0}
+#mhead{display:flex;gap:8px;align-items:center}
+#mtabs{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px}#mtabs .chip{flex:none}
+#msearch{display:none;gap:8px;margin-top:8px}#msearch.on{display:flex}
+#msearch input{flex:1;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+#mmsg{margin:8px 0 0;color:var(--soft);font-size:14px}
+#mlist{list-style:none;margin:8px 0 0;padding:0 0 20px;overflow-y:auto;flex:1;display:grid;align-content:start;gap:4px}
+#mlist li{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 6px;border-radius:12px;background:var(--card)}
+#mlist li.sec{background:none;min-height:0;padding:10px 4px 2px;color:var(--dusk);font-size:14px}
+#mlist img,#mlist .noimg{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none;background:var(--line)}
+#mlist .mt{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#mlist .mt b,#mlist .mt small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mlist .mt b{font-weight:500}#mlist .mt small{color:var(--soft);font-size:13px}
+#mlist .btn{padding:0 14px;flex:none}
+</style>
+<div id="music" class="ov" role="dialog" aria-label="Choose music">
+  <div id="mhead"><div id="mtabs"></div><button class="btn main" id="mclose">Close</button></div>
+  <form id="msearch"><input id="msq" placeholder="Song, artist, album or playlist" aria-label="Search Spotify" enterkeyhint="search"><button class="btn" id="msgo">Search</button></form>
+  <p id="mmsg"></p>
+  <ul id="mlist"></ul>
+</div>
+
+<style>
+#settings{overflow-y:auto;display:none}#settings.open{display:block}
+#settings form{max-width:720px;margin:0 auto;padding:24px 16px 60px}
+#settings h1{font:300 34px/1.05 "Inter Tight",system-ui,sans-serif;margin:0 0 4px}
+#settings h3{font-size:15px;font-weight:600;color:var(--rose);margin:26px 0 8px}
+#settings label{display:block;font-size:14px;color:var(--soft);margin:10px 0 4px}
+#settings input:not([type=checkbox]):not([type=file]),#settings select{width:100%;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+#settings .pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#settings .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+#settings ul{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+#settings li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:4px 4px 4px 14px}
+#settings .chk{display:flex;align-items:center;gap:10px;color:var(--ink);min-height:44px;margin:0}
+#settings .chk input{width:22px;height:22px;accent-color:var(--rose)}
+#settings p{font-size:14px;color:var(--soft);margin:6px 0}
+#sbar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:var(--bg);padding:8px 0;z-index:1}
+</style>
+<div id="settings" class="ov" role="dialog" aria-label="Settings">
+<form id="sform" autocomplete="off">
+  <div id="sbar"><h1>Settings</h1><button type="button" class="btn main" id="sclose">Done</button></div>
+
+  <h3>Weather</h3>
+  <label for="city">City</label>
+  <div class="pair"><input id="city" placeholder="Search for your city"><button type="button" class="btn" id="citygo">Search</button></div>
+  <ul id="cityres"></ul>
+  <p id="cityset"></p>
+  <div class="cols">
+    <div><label for="unit">Temperature</label><select id="unit"><option value="F">°F</option><option value="C">°C</option></select></div>
+    <div><label for="h24">Clock</label><select id="h24"><option value="0">12-hour</option><option value="1">24-hour</option></select></div>
+  </div>
+
+  <h3>Calendar</h3>
+  <label for="calurl">Calendar link (Google Apps Script web app URL)</label>
+  <div class="pair"><input id="calurl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"><button type="button" class="btn" id="calsave">Save</button></div>
+  <p id="calstat">This link works like a password. Paste it here on the phone only.</p>
+
+  <h3>Spotify</h3>
+  <p>Add this exact address as a Redirect URI in your Spotify developer app:</p>
+  <p><code id="spredir" style="color:var(--ink);user-select:all"></code></p>
+  <label for="spclient">Client ID (from your Spotify developer app)</label>
+  <div class="pair"><input id="spclient" autocapitalize="off" spellcheck="false"><button type="button" class="btn" id="spconnect">Connect</button></div>
+  <p id="spstat"></p>
+  <button type="button" class="btn" id="spdisc">Disconnect Spotify</button>
+
+  <h3>Today's top 3</h3>
+  <p>Tap an item on the display to tick it off. Ticked items clear the next morning; unfinished ones carry over.</p>
+  <input id="t0" placeholder="First thing" aria-label="Top 3, item 1">
+  <input id="t1" placeholder="Second thing" aria-label="Top 3, item 2" style="margin-top:8px">
+  <input id="t2" placeholder="Third thing" aria-label="Top 3, item 3" style="margin-top:8px">
+
+  <h3>Countdowns</h3>
+  <ul id="cdlist"></ul>
+  <div class="cols">
+    <div><label for="cdname">Name</label><input id="cdname" placeholder="Trip, birthday, big game"></div>
+    <div><label for="cddate">Date</label><input id="cddate" type="date"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="cdyearly"> Repeats every year (birthdays)</label>
+  <button type="button" class="btn" id="cdadd">Add countdown</button>
+
+  <h3>Photo frame</h3>
+  <p id="phcount">No photos yet.</p>
+  <div class="row" style="justify-content:flex-start">
+    <label class="btn" for="phin" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">Add photos</label>
+    <input id="phin" type="file" accept="image/*" multiple hidden>
+    <button type="button" class="btn" id="phclear">Remove all photos</button>
+  </div>
+
+  <h3>Display and night mode</h3>
+  <div class="cols">
+    <div><label for="rot">Switch panels every</label><select id="rot"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></div>
+    <div><label for="nstart">Night starts</label><input id="nstart" type="time"></div>
+    <div><label for="nend">Night ends</label><input id="nend" type="time"></div>
+    <div><label for="ndim">At night, show small clock for</label><select id="ndim"><option value="15">15 minutes, then black</option><option value="30">30 minutes, then black</option><option value="60">1 hour, then black</option><option value="all">All night</option></select></div>
+  </div>
+  <p>Tap the screen at night to peek at the display for a minute.</p>
+</form>
+</div>
+
+<script>
+{
+// This file is meant to be public (GitHub Pages). Never put links, keys or
+// passwords in it: everything personal is entered in Settings on the phone.
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const sameDay = (a, b) => dayKey(a) === dayKey(b);
+
+const S = Object.assign({ place: null, unit: /US|LR|MM/.test(navigator.language || '') ? 'F' : 'C', h24: false, calUrl: '', rotate: 20, nightStart: '22:30', nightEnd: '07:00', nightDim: '30' }, load('dd.settings', {}));
+const saveS = () => save('dd.settings', S);
+
+const fmtT = d => S.h24 ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}`;
+const ampm = d => S.h24 ? '' : (d.getHours() < 12 ? 'AM' : 'PM');
+const fmtT2 = d => fmtT(d) + (S.h24 ? '' : ' ' + ampm(d));
+const shortDate = d => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const until = ms => {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'now';
+  if (m < 60) return `in ${m} min`;
+  if (m < 1440) { const h = Math.floor(m / 60), r = m % 60; return `in ${h} h${r ? ` ${r} min` : ''}`; }
+  const dd = Math.round(m / 1440); return `in ${dd} day${dd > 1 ? 's' : ''}`;
+};
+
+// ---------- Icons ----------
+const sun = '<circle cx="24" cy="24" r="8" fill="var(--rose)"/><g stroke="var(--rose)" stroke-width="2.5" stroke-linecap="round"><path d="M24 6v4M24 38v4M6 24h4M38 24h4M11.3 11.3l2.8 2.8M33.9 33.9l2.8 2.8M11.3 36.7l2.8-2.8M33.9 14.1l2.8-2.8"/></g>';
+const moon = '<path d="M30 8a16 16 0 1 0 10 26A13 13 0 0 1 30 8z" fill="var(--dusk)"/>';
+const cloud = (y = 0) => `<path d="M14 ${38+y}h21a8 8 0 0 0 0-16 11 11 0 0 0-21-2 9 9 0 0 0 0 18z" fill="var(--ink)" opacity=".85"/>`;
+const ICON = {
+  sun: sun, moon: moon, cloud: cloud(),
+  psun: `<g transform="translate(-6 -6) scale(.8)">${sun}</g>${cloud(4)}`,
+  pmoon: `<g transform="translate(-4 -6) scale(.75)">${moon}</g>${cloud(4)}`,
+  fog: '<g stroke="var(--soft)" stroke-width="3" stroke-linecap="round"><path d="M8 18h32M12 26h28M8 34h26"/></g>',
+  rain: cloud(-6) + '<g stroke="var(--rose)" stroke-width="2.5" stroke-linecap="round"><path d="M17 38l-2 5M25 38l-2 5M33 38l-2 5"/></g>',
+  snow: cloud(-6) + '<g fill="var(--ink)"><circle cx="16" cy="41" r="2"/><circle cx="24" cy="44" r="2"/><circle cx="32" cy="41" r="2"/></g>',
+  storm: cloud(-6) + '<path d="M25 34l-5 8h5l-3 6 8-10h-5l3-4z" fill="var(--rose)"/>'
+};
+const svg = k => `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k]}</svg>`;
+const wmo = (c, day) => {
+  if (c === 0) return ['Clear', day ? 'sun' : 'moon'];
+  if (c <= 2) return ['Partly cloudy', day ? 'psun' : 'pmoon'];
+  if (c === 3) return ['Cloudy', 'cloud'];
+  if (c <= 48) return ['Fog', 'fog'];
+  if (c <= 57) return ['Drizzle', 'rain'];
+  if (c <= 67) return ['Rain', 'rain'];
+  if (c <= 77) return ['Snow', 'snow'];
+  if (c <= 82) return ['Showers', 'rain'];
+  if (c <= 86) return ['Snow showers', 'snow'];
+  return ['Thunderstorms', 'storm'];
+};
+
+// ---------- Weather ----------
+let W = load('dd.weather', null), wErr = false;
+async function getWeather() {
+  if (!S.place) { renderWx(); return; }
+  const f = S.unit === 'F' ? '&temperature_unit=fahrenheit&precipitation_unit=inch' : '';
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${S.place.lat}&longitude=${S.place.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2${f}`;
+  try {
+    const r = await fetch(u); if (!r.ok) throw 0;
+    W = await r.json(); W.at = Date.now(); W.unit = S.unit; wErr = false; save('dd.weather', W);
+  } catch (e) { wErr = true; }
+  renderWx();
+}
+function renderWx() {
+  if (!S.place) { $('wx').innerHTML = '<p class="hint">Tap the gear (top right) to set your city.</p>'; $('rain').innerHTML = ''; $('rainsum').textContent = ''; return; }
+  if (!W || !W.current) { $('wx').innerHTML = `<p class="hint">${wErr ? 'No connection to the weather service.' : 'Loading weather…'}</p>`; return; }
+  const c = W.current, [label, icon] = wmo(c.weather_code, c.is_day);
+  const stale = Date.now() - W.at > 3 * 3600e3 ? ' · offline' : '';
+  $('wx').innerHTML = `${svg(icon)}<span class="t">${Math.round(c.temperature_2m)}°</span><span class="c">${label} in ${esc(S.place.name)}<br><small>H ${Math.round(W.daily.temperature_2m_max[0])}° · L ${Math.round(W.daily.temperature_2m_min[0])}° · feels like ${Math.round(c.apparent_temperature)}°${stale}</small></span>`;
+  const t0 = new Date(); t0.setMinutes(0, 0, 0);
+  const i0 = W.hourly.time.findIndex(t => new Date(t) >= t0);
+  if (i0 < 0) { $('rain').innerHTML = ''; $('rainsum').textContent = ''; return; }
+  const hrs = W.hourly.time.slice(i0, i0 + 12).map((t, i) => ({ d: new Date(t), p: W.hourly.precipitation_probability[i0 + i] ?? 0 }));
+  $('rain').innerHTML = hrs.map((h, i) => {
+    const hr = h.d.getHours(), lab = i % 3 ? '' : (i === 0 ? 'Now' : S.h24 ? pad(hr) : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`);
+    return `<div title="${h.p}%"><i class="${h.p >= 50 ? 'wet' : ''}" style="height:${Math.max(4, h.p)}%"></i><b>${lab}</b></div>`;
+  }).join('');
+  const wet = hrs.find(h => h.p >= 50), max = Math.max(...hrs.map(h => h.p));
+  $('rainsum').textContent = wet ? (wet === hrs[0] ? `Rain likely now (${wet.p}%)` : `Rain likely from ${fmtT2(wet.d)} (${wet.p}%)`)
+    : max < 20 ? 'Dry for the next 12 hours' : `Small chance of rain, up to ${max}%`;
+}
+
+// ---------- Calendar ----------
+let CAL = load('dd.cal', null), calErr = '';
+async function getCal() {
+  if (!S.calUrl) { CAL = null; return; }
+  try {
+    const r = await fetch(S.calUrl); const j = await r.json();
+    if (!Array.isArray(j.events)) throw 0;
+    CAL = { at: Date.now(), events: j.events }; calErr = ''; save('dd.cal', CAL);
+    $('calstat').textContent = `Connected · ${j.events.length} events in the next 7 days.`;
+  } catch (e) {
+    calErr = 'Couldn’t reach your calendar. Check the link in settings.';
+    $('calstat').textContent = calErr;
+  }
+  if (cur() === 'next') show();
+}
+function calHtml() {
+  let h = '<h2>Up next</h2>';
+  if (!CAL) return h + `<p class="hint">${calErr || 'Loading your calendar…'}</p>`;
+  const now = new Date(), eod = new Date(midnight(now).getTime() + 864e5);
+  const ev = CAL.events.map(e => ({ t: e.title || '(No title)', s: new Date(e.start), e: new Date(e.end), a: !!e.allDay })).filter(e => e.e > now).sort((a, b) => a.s - b.s);
+  const timed = ev.filter(e => !e.a), allday = ev.filter(e => e.a && e.s < eod);
+  const on = timed.find(e => e.s <= now), nx = timed.find(e => e.s > now);
+  if (allday.length) h += `<p class="allday">Today: ${allday.map(e => esc(e.t)).join(' · ')}</p>`;
+  if (on) h += `<p class="cur">Now: ${esc(on.t)}, until ${fmtT2(on.e)}</p>`;
+  if (nx) h += `<p class="big">${esc(nx.t)}</p><p class="when"><strong>${until(nx.s - now)}</strong> · ${sameDay(nx.s, now) ? '' : shortDate(nx.s) + ', '}${fmtT2(nx.s)}</p>`;
+  else h += '<p class="big">Nothing coming up</p>';
+  const later = timed.filter(e => e !== nx && e !== on && e.s < eod).slice(0, 3);
+  if (later.length) h += `<ul class="later">${later.map(e => `<li><span>${fmtT2(e.s)}</span>${esc(e.t)}</li>`).join('')}</ul>`;
+  else if (nx && !sameDay(nx.s, now)) h += '<p class="hint">Nothing else today</p>';
+  return h;
+}
+
+// ---------- Top 3 ----------
+let todos = load('dd.todos', []);
+while (todos.length < 3) todos.push({ text: '', done: false, day: '' });
+function rollTodos() {
+  const t = dayKey(new Date());
+  todos.forEach(x => { if (x.done && x.day !== t) { x.text = ''; x.done = false; x.day = ''; } });
+  save('dd.todos', todos);
+}
+function todoHtml() {
+  const f = todos.map((x, i) => ({ ...x, i })).filter(x => x.text.trim());
+  if (!f.length) return '<h2>Today’s top 3</h2><p class="hint">Add up to three things in settings.</p>';
+  return `<h2>Today’s top 3</h2><ul class="todo">${f.map(x => `<li data-todo="${x.i}" class="${x.done ? 'done' : ''}" role="button">${esc(x.text)}</li>`).join('')}</ul>`;
+}
+
+// ---------- Countdowns ----------
+let cds = load('dd.countdowns', []);
+function nextDate(c) {
+  const [y, m, d] = c.date.split('-').map(Number), t0 = midnight(new Date());
+  if (!c.yearly) return new Date(y, m - 1, d);
+  let dt = new Date(t0.getFullYear(), m - 1, d);
+  if (dt < t0) dt = new Date(t0.getFullYear() + 1, m - 1, d);
+  return dt;
+}
+function activeCds() {
+  const t0 = midnight(new Date());
+  return cds.map(c => { const dt = nextDate(c); return { ...c, dt, days: Math.round((dt - t0) / 864e5) }; }).filter(c => c.days >= 0).sort((a, b) => a.days - b.days);
+}
+function cdHtml() {
+  return `<h2>Countdowns</h2><ul class="cd">${activeCds().slice(0, 4).map(c => `<li><b>${c.days === 0 ? 'Today' : c.days}</b><span>${esc(c.name)}<small>${c.days === 0 ? '' : c.days === 1 ? 'day · ' : 'days · '}${shortDate(c.dt)}</small></span></li>`).join('')}</ul>`;
+}
+
+// ---------- Photos ----------
+let db = null, pkeys = [], mem = [], pidx = 0, purl = '';
+const idbReq = (mode, fn) => new Promise(res => {
+  try { const t = db.transaction('photos', mode); const q = fn(t.objectStore('photos')); t.oncomplete = () => res(q && q.result); t.onerror = () => res(null); }
+  catch (e) { res(null); }
+});
+function openDb() {
+  return new Promise(res => {
+    try { const r = indexedDB.open('deskdisplay', 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }
+    catch (e) { res(null); }
+  });
+}
+async function loadKeys() {
+  const k = db ? (await idbReq('readonly', s => s.getAllKeys())) || [] : [];
+  pkeys = k.concat(mem.map((_, i) => 'm' + i));
+  $('phcount').textContent = pkeys.length ? `${pkeys.length} photo${pkeys.length > 1 ? 's' : ''} in the frame.` : 'No photos yet.';
+}
+const getPhoto = k => typeof k === 'string' && k[0] === 'm' ? Promise.resolve(mem[+k.slice(1)]) : idbReq('readonly', s => s.get(k));
+async function putPhoto(b) { if (!db || (await idbReq('readwrite', s => s.add(b))) === null) mem.push(b); }
+const shrink = file => new Promise(res => {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    cv.toBlob(b => { URL.revokeObjectURL(url); res(b || file); }, 'image/jpeg', 0.85);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+  img.src = url;
+});
+async function showPhoto() {
+  if (!pkeys.length) return;
+  const b = await getPhoto(pkeys[pidx++ % pkeys.length]); const img = $('ph');
+  if (!b || !img) return;
+  if (purl) URL.revokeObjectURL(purl);
+  purl = URL.createObjectURL(b); img.onload = () => { img.style.opacity = 1; }; img.src = purl;
+}
+
+// ---------- Spotify ----------
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played';
+const REDIR = location.origin + location.pathname;
+let SPT = load('dd.sptok', null), spOff = load('dd.spoff', {}), NP = null, npAt = 0, npId = '', spMsg = '', mtab = 'lists', MA = [];
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); };
+const IC = {
+  prev: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M8 4.5v15l12-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
+};
+async function spLogin() {
+  if (!S.spClient) return;
+  const v = rnd(64), st = rnd(16); save('dd.sppkce', { v, st });
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ response_type: 'code', client_id: S.spClient, scope: SCOPES, code_challenge_method: 'S256', code_challenge: ch, redirect_uri: REDIR, state: st });
+}
+async function spToken(p) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: S.spClient, ...p }) });
+  if (!r.ok) throw new Error('token ' + r.status);
+  const j = await r.json();
+  SPT = { access: j.access_token, refresh: j.refresh_token || (SPT && SPT.refresh), exp: Date.now() + (j.expires_in - 60) * 1000 };
+  save('dd.sptok', SPT);
+}
+async function spCallback() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  const p = load('dd.sppkce', null);
+  history.replaceState(null, '', location.pathname); save('dd.sppkce', null);
+  if (q.get('error') || !p || q.get('state') !== p.st) { spMsg = 'Spotify login was cancelled.'; return; }
+  try { await spToken({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIR, code_verifier: p.v }); spMsg = 'Connected to Spotify.'; spOff = {}; save('dd.spoff', spOff); }
+  catch (e) { spMsg = 'Couldn’t finish the Spotify login. Check the Client ID and the Redirect URI.'; }
+}
+async function spRefresh() {
+  try { await spToken({ grant_type: 'refresh_token', refresh_token: SPT.refresh }); }
+  catch (e) { SPT = null; save('dd.sptok', null); NP = null; spMsg = 'Spotify needs you to connect again (Settings → Spotify).'; throw { s: 401 }; }
+}
+async function sp(method, path, body) {
+  if (!SPT) throw { s: 0 };
+  if (Date.now() > SPT.exp) await spRefresh();
+  const go = () => fetch('https://api.spotify.com/v1' + path, { method, headers: Object.assign({ Authorization: 'Bearer ' + SPT.access }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  let r = await go();
+  if (r.status === 401) { await spRefresh(); r = await go(); }
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!r.ok) throw { s: r.status, reason: j && j.error && (j.error.reason || j.error.message) };
+  return j;
+}
+async function spPoll() {
+  if (!SPT || spOff.player || document.hidden || document.body.classList.contains('noff')) return;
+  try { NP = await sp('GET', '/me/player'); npAt = Date.now(); }
+  catch (e) { if (e.s === 403) { spOff.player = true; save('dd.spoff', spOff); } return; }
+  const id = NP && NP.item ? NP.item.id : '';
+  if (cur() === 'music') { if (id !== npId) show(); else updMusic(); }
+}
+const artistsOf = t => (t.artists || []).map(a => a.name).join(', ');
+const imgOf = (imgs, big) => { imgs = (imgs || []).filter(Boolean); if (!imgs.length) return ''; return (big ? imgs[Math.min(1, imgs.length - 1)] : imgs[imgs.length - 1]).url; };
+function musicHtml() {
+  const it = NP && NP.item; npId = it ? it.id : '';
+  const ctl = `<div class="mctl"><button data-m="prev" aria-label="Previous">${IC.prev}</button><button data-m="pp" class="pp" aria-label="Play or pause">${NP && NP.is_playing ? IC.pause : IC.play}</button><button data-m="next" aria-label="Next">${IC.next}</button><button data-m="browse" class="txt">Browse</button></div>`;
+  if (spOff.player) return '<h2>Music</h2><p class="hint">Spotify isn’t allowing playback controls for personal apps right now.</p>';
+  if (!it) return `<h2>Music</h2><p class="big">Nothing playing</p><p class="hint">Tap Browse to pick something.</p>${ctl}`;
+  const art = imgOf(it.album && it.album.images, true);
+  return `<div class="np">${art ? `<img src="${esc(art)}" alt="">` : ''}<div><h2>${NP.device ? 'On ' + esc(NP.device.name) : 'Music'}</h2><p class="song">${esc(it.name)}</p><p class="artist">${esc(artistsOf(it))}</p></div></div><div class="prog"><i id="npbar"></i></div>${ctl}`;
+}
+function updMusic() {
+  const b = $('npbar'), pp = document.querySelector('[data-m=pp]');
+  if (pp) pp.innerHTML = NP && NP.is_playing ? IC.pause : IC.play;
+  if (b && NP && NP.item) { const pos = NP.progress_ms + (NP.is_playing ? Date.now() - npAt : 0); b.style.width = Math.min(100, pos / NP.item.duration_ms * 100) + '%'; }
+}
+function spErr(e) {
+  if (e.s === 404) { openMusic('devices'); $('mmsg').textContent = 'Pick where to play first: open Spotify on a device so it shows up here.'; }
+  else if (e.s === 403) $('mmsg').textContent = e.reason === 'PREMIUM_REQUIRED' ? 'Spotify says this needs Premium on the connected account.' : 'Spotify didn’t allow that right now.';
+  else if (e.s) $('mmsg').textContent = 'Spotify didn’t respond. Try again in a moment.';
+}
+async function cmd(m) {
+  try {
+    if (m === 'pp') { await sp('PUT', NP && NP.is_playing ? '/me/player/pause' : '/me/player/play'); if (NP) { NP.progress_ms += NP.is_playing ? Date.now() - npAt : 0; npAt = Date.now(); NP.is_playing = !NP.is_playing; } updMusic(); }
+    if (m === 'next') await sp('POST', '/me/player/next');
+    if (m === 'prev') await sp('POST', '/me/player/previous');
+  } catch (e) { if (e.s === 404) { openMusic('devices'); spErr(e); } }
+  setTimeout(spPoll, 700);
+}
+// Music picker
+const TABS = [['lists', 'Playlists'], ['liked', 'Liked'], ['recent', 'Recent'], ['search', 'Search'], ['devices', 'Devices']];
+function openMusic(tab) { $('music').classList.add('open'); mtab = tab || mtab; renderTabs(); loadTab(); }
+function renderTabs() {
+  $('mtabs').innerHTML = TABS.filter(t => !spOff[t[0]]).map(t => `<button class="chip ${t[0] === mtab ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('');
+  $('msearch').classList.toggle('on', mtab === 'search');
+}
+const act = a => (MA.push(a), MA.length - 1);
+function row(img, title, sub, btns) {
+  return `<li>${img ? `<img src="${esc(img)}" alt="">` : '<span class="noimg"></span>'}<span class="mt"><b>${esc(title)}</b><small>${esc(sub || '')}</small></span>${btns.map(b => `<button class="btn" data-a="${act(b[1])}">${b[0]}</button>`).join('')}</li>`;
+}
+const trackRow = (t, playA) => row(imgOf(t.album && t.album.images), t.name, artistsOf(t), [['Play', playA], ['Queue', { k: 'queue', uri: t.uri }]]);
+async function feature(name, fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (e.s === 403) { spOff[name] = true; save('dd.spoff', spOff); renderTabs(); $('mmsg').textContent = 'Spotify doesn’t allow this feature for personal apps right now, so it’s hidden.'; $('mlist').innerHTML = ''; }
+    else $('mmsg').textContent = e.s === 0 ? 'Connect Spotify in Settings first.' : 'Couldn’t load this from Spotify. Try again.';
+    return null;
+  }
+}
+async function loadTab(extra) {
+  MA = []; $('mmsg').textContent = ''; const L = $('mlist');
+  if (mtab === 'search' && !extra) { L.innerHTML = ''; $('msq').focus(); return; }
+  L.innerHTML = '<li class="sec">Loading…</li>';
+  let h = '';
+  if (mtab === 'lists') {
+    const j = await feature('lists', () => sp('GET', '/me/playlists?limit=50')); if (!j) return;
+    h = (j.items || []).filter(Boolean).map(p => row(imgOf(p.images), p.name, p.owner && p.owner.display_name, [['Play', { k: 'ctx', uri: p.uri }], ['Open', { k: 'open', id: p.id, name: p.name, uri: p.uri }]])).join('') || '<li class="sec">No playlists found.</li>';
+  }
+  if (mtab === 'open') {
+    let j = await feature('open', () => sp('GET', `/playlists/${extra.id}/items?limit=50`).catch(e => { if (e.s === 404) return sp('GET', `/playlists/${extra.id}/tracks?limit=50`); throw e; }));
+    if (!j) return;
+    h = row('', '← Back to playlists', extra.name, [['Back', { k: 'tab', tab: 'lists' }]]) + (j.items || []).map(x => x && (x.item || x.track)).filter(t => t && t.uri && t.type !== 'episode').map(t => trackRow(t, { k: 'ctx', uri: extra.uri, off: t.uri })).join('');
+  }
+  if (mtab === 'liked') {
+    const j = await feature('liked', () => sp('GET', '/me/tracks?limit=50')); if (!j) return;
+    const ts = (j.items || []).map(x => x.track).filter(Boolean), uris = ts.map(t => t.uri);
+    h = ts.map((t, i) => trackRow(t, { k: 'uris', uris, pos: i })).join('') || '<li class="sec">No liked songs found.</li>';
+  }
+  if (mtab === 'recent') {
+    const j = await feature('recent', () => sp('GET', '/me/player/recently-played?limit=40')); if (!j) return;
+    const seen = new Set(), ts = (j.items || []).map(x => x.track).filter(t => t && !seen.has(t.id) && seen.add(t.id));
+    h = ts.map(t => trackRow(t, { k: 'uris', uris: [t.uri], pos: 0 })).join('') || '<li class="sec">Nothing played recently.</li>';
+  }
+  if (mtab === 'search') {
+    const j = await feature('search', () => sp('GET', '/search?' + new URLSearchParams({ q: extra.q, type: 'track,artist,album,playlist', limit: '6' }))); if (!j) return;
+    const sec = (title, items, f) => { items = (items || []).filter(Boolean); return items.length ? `<li class="sec">${title}</li>` + items.map(f).join('') : ''; };
+    h = sec('Songs', j.tracks && j.tracks.items, t => trackRow(t, { k: 'uris', uris: [t.uri], pos: 0 }))
+      + sec('Artists', j.artists && j.artists.items, a => row(imgOf(a.images), a.name, 'Artist', [['Play', { k: 'ctx', uri: a.uri }]]))
+      + sec('Albums', j.albums && j.albums.items, a => row(imgOf(a.images), a.name, artistsOf(a), [['Play', { k: 'ctx', uri: a.uri }]]))
+      + sec('Playlists', j.playlists && j.playlists.items, p => row(imgOf(p.images), p.name, p.owner && p.owner.display_name, [['Play', { k: 'ctx', uri: p.uri }], ['Open', { k: 'open', id: p.id, name: p.name, uri: p.uri }]]))
+      || '<li class="sec">No results.</li>';
+  }
+  if (mtab === 'devices') {
+    const j = await feature('devices', () => sp('GET', '/me/player/devices')); if (!j) return;
+    h = (j.devices || []).map(d => row('', d.name, (d.is_active ? 'Playing here · ' : '') + d.type, [['Play here', { k: 'dev', id: d.id }]])).join('') || '<li class="sec">No devices found. Open Spotify on your Mac, phone or speaker and it will show up here.</li>';
+  }
+  L.innerHTML = h;
+}
+async function doAct(a) {
+  try {
+    if (a.k === 'tab') { mtab = a.tab; renderTabs(); return loadTab(); }
+    if (a.k === 'open') { mtab = 'open'; renderTabs(); return loadTab(a); }
+    if (a.k === 'queue') { await sp('POST', '/me/player/queue?uri=' + encodeURIComponent(a.uri)); $('mmsg').textContent = 'Added to the queue.'; return; }
+    if (a.k === 'dev') { await sp('PUT', '/me/player', { device_ids: [a.id], play: true }); $('mmsg').textContent = 'Switched.'; setTimeout(() => loadTab(), 800); setTimeout(spPoll, 900); return; }
+    const body = a.k === 'ctx' ? Object.assign({ context_uri: a.uri }, a.off ? { offset: { uri: a.off } } : {}) : { uris: a.uris, offset: { position: a.pos } };
+    await sp('PUT', '/me/player/play', body);
+    $('music').classList.remove('open'); pi = Math.max(0, panels().indexOf('music')); lastSwitch = Date.now() + 30000; setTimeout(spPoll, 800); show();
+  } catch (e) { spErr(e); }
+}
+$('mtabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { mtab = b.dataset.tab; renderTabs(); loadTab(); } };
+$('mlist').onclick = e => { const b = e.target.closest('[data-a]'); if (b) doAct(MA[+b.dataset.a]); };
+$('msearch').onsubmit = e => { e.preventDefault(); const q = $('msq').value.trim(); if (q) { $('msq').blur(); loadTab({ q }); } };
+$('mclose').onclick = () => { $('music').classList.remove('open'); lastSwitch = Date.now(); };
+
+// ---------- Panel rotation ----------
+let pi = 0, lastSwitch = Date.now();
+function panels() {
+  const p = [];
+  if (S.calUrl) p.push('next');
+  if (todos.some(x => x.text.trim()) || (!S.calUrl && !SPT)) p.push('todo');
+  if (SPT) p.push('music');
+  if (activeCds().length) p.push('count');
+  if (pkeys.length) p.push('photo');
+  return p;
+}
+const cur = () => { const p = panels(); return p[pi % p.length]; };
+function show() {
+  const p = panels(), id = p[pi % p.length], el = $('panel');
+  el.className = id;
+  const body = id === 'next' ? calHtml() : id === 'todo' ? todoHtml() : id === 'count' ? cdHtml() : id === 'music' ? musicHtml() : '<img id="ph" alt="Photo from your album">';
+  el.innerHTML = body + (p.length > 1 ? `<div id="dots">${p.map((_, i) => `<i class="${i === pi % p.length ? 'on' : ''}"></i>`).join('')}</div>` : '');
+  if (id === 'photo') showPhoto();
+  if (id === 'music') updMusic();
+}
+function advance() { pi++; lastSwitch = Date.now(); show(); }
+$('panel').addEventListener('click', e => {
+  const m = e.target.closest('[data-m]');
+  if (m) { lastSwitch = Date.now() + 30000; if (m.dataset.m === 'browse') openMusic(); else cmd(m.dataset.m); return; }
+  const t = e.target.closest('[data-todo]');
+  if (t) {
+    const x = todos[+t.dataset.todo]; x.done = !x.done; x.day = x.done ? dayKey(new Date()) : '';
+    save('dd.todos', todos); lastSwitch = Date.now(); show(); return;
+  }
+  advance();
+});
+
+// ---------- Focus timer ----------
+const PRE = [15, 25, 50, 90], C = 2 * Math.PI * 45;
+let F = Object.assign({ min: 25, left: 1500, endAt: 0, running: false, day: '', total: 0 }, load('dd.focus', {}));
+let actx = null;
+$('fgc').style.strokeDasharray = C;
+const remain = () => F.running ? Math.max(0, (F.endAt - Date.now()) / 1000) : F.left;
+const mmss = s => { s = Math.ceil(s); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+function chime() {
+  if (!actx) return;
+  [0, 0.35, 0.7].forEach((t, i) => {
+    const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime + t;
+    o.frequency.value = [660, 880, 990][i]; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.3, at + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    o.start(at); o.stop(at + 0.65);
+  });
+}
+function renderFocus() {
+  const r = remain(), dur = F.min * 60;
+  $('ftime').textContent = mmss(r);
+  $('fgc').style.strokeDashoffset = C * (1 - r / dur);
+  $('fgo').textContent = F.running ? 'Pause' : (r < dur && r > 0 ? 'Resume' : 'Start');
+  $('fpre').innerHTML = PRE.map(m => `<button class="chip ${m === F.min ? 'on' : ''}" data-min="${m}">${m} min</button>`).join('');
+  const today = F.day === dayKey(new Date()) ? F.total : 0;
+  if (!F.running && r > 0) $('fstate').textContent = today ? `${today} min of focus today` : 'Ready when you are';
+  $('fpill').style.display = F.running && !$('focus').classList.contains('open') ? 'block' : 'none';
+  $('fpill').textContent = `Focus · ${mmss(r)}`;
+}
+function tickFocus() {
+  if (F.running && remain() <= 0) {
+    const t = dayKey(new Date());
+    F.total = (F.day === t ? F.total : 0) + F.min; F.day = t;
+    F.running = false; F.left = 0; save('dd.focus', F); chime();
+    $('focus').classList.add('open'); $('fstate').textContent = `Done. Take a break. ${F.total} min of focus today.`;
+  }
+  if (F.running || $('focus').classList.contains('open')) renderFocus();
+}
+$('fgo').onclick = () => {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
+  if (F.running) { F.left = remain(); F.running = false; }
+  else { if (F.left <= 0) F.left = F.min * 60; F.endAt = Date.now() + F.left * 1000; F.running = true; $('fstate').textContent = 'Focusing'; }
+  save('dd.focus', F); renderFocus();
+};
+$('freset').onclick = () => { F.running = false; F.left = F.min * 60; save('dd.focus', F); renderFocus(); };
+$('fpre').onclick = e => { const b = e.target.closest('[data-min]'); if (!b || F.running) return; F.min = +b.dataset.min; F.left = F.min * 60; save('dd.focus', F); renderFocus(); };
+$('bfocus').onclick = () => { $('focus').classList.add('open'); renderFocus(); };
+$('fpill').onclick = $('bfocus').onclick;
+$('fclose').onclick = () => { $('focus').classList.remove('open'); renderFocus(); };
+
+// ---------- Night mode ----------
+let peekUntil = 0;
+function nightSince(now) {
+  const [sh, sm] = S.nightStart.split(':').map(Number), [eh, em] = S.nightEnd.split(':').map(Number);
+  const m = now.getHours() * 60 + now.getMinutes(), s = sh * 60 + sm, e = eh * 60 + em;
+  if (s === e) return null;
+  const inN = s < e ? (m >= s && m < e) : (m >= s || m < e);
+  if (!inN) return null;
+  return (m - s + 1440) % 1440;
+}
+function applyNight(now) {
+  const since = F.running ? null : nightSince(now), b = document.body.classList;
+  const dim = since !== null && Date.now() >= peekUntil && (S.nightDim === 'all' || since < +S.nightDim);
+  const off = since !== null && Date.now() >= peekUntil && !dim;
+  b.toggle('ndim', dim); b.toggle('noff', off); b.toggle('peek', since !== null && Date.now() < peekUntil);
+}
+function moveNight() {
+  const n = $('night');
+  n.style.left = (5 + Math.random() * 50) + 'vw'; n.style.top = (10 + Math.random() * 60) + 'vh';
+}
+document.addEventListener('pointerdown', e => {
+  const b = document.body.classList;
+  if (b.contains('ndim') || b.contains('noff')) { peekUntil = Date.now() + 60000; applyNight(new Date()); e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('click', e => { if (Date.now() < peekUntil && Date.now() > peekUntil - 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+// ---------- Settings ----------
+const fill = () => {
+  $('unit').value = S.unit; $('h24').value = S.h24 ? '1' : '0'; $('calurl').value = S.calUrl;
+  todos.forEach((x, i) => { $('t' + i).value = x.text; });
+  $('rot').value = String(S.rotate); $('nstart').value = S.nightStart; $('nend').value = S.nightEnd; $('ndim').value = String(S.nightDim);
+  $('cityset').textContent = S.place ? `Using ${S.place.name}${S.place.region ? ', ' + S.place.region : ''}${S.place.country ? ', ' + S.place.country : ''}.` : 'No city set yet.';
+  renderCdList();
+  $('spredir').textContent = REDIR; $('spclient').value = S.spClient || '';
+  $('spstat').textContent = spMsg || (SPT ? 'Connected to Spotify.' : 'Not connected.');
+  $('spdisc').style.display = SPT ? '' : 'none';
+};
+$('spconnect').onclick = () => {
+  S.spClient = $('spclient').value.trim(); saveS();
+  if (!S.spClient) { $('spstat').textContent = 'Paste the Client ID first.'; return; }
+  if (location.protocol !== 'https:' && !/^(127\.0\.0\.1|\[::1\])$/.test(location.hostname)) { $('spstat').textContent = 'Spotify only works when this page is opened from its GitHub Pages (https://) address.'; return; }
+  spLogin().catch(() => { $('spstat').textContent = 'This browser can’t start the Spotify login.'; });
+};
+$('spdisc').onclick = () => { SPT = null; NP = null; save('dd.sptok', null); spMsg = 'Disconnected.'; fill(); };
+function renderCdList() {
+  $('cdlist').innerHTML = cds.length ? cds.map(c => `<li><span>${esc(c.name)} · ${shortDate(nextDate(c))}${c.yearly ? ' · yearly' : ''}</span><button type="button" class="btn" data-del="${c.id}">Remove</button></li>`).join('') : '';
+}
+let places = [];
+async function searchCity() {
+  const q = $('city').value.trim(); if (!q) return;
+  $('cityres').innerHTML = '<li>Searching…</li>';
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+    places = (await r.json()).results || [];
+    $('cityres').innerHTML = places.length ? places.map((p, i) => `<li><span>${esc(p.name)}${p.admin1 ? ', ' + esc(p.admin1) : ''}${p.country ? ', ' + esc(p.country) : ''}</span><button type="button" class="btn" data-pl="${i}">Use</button></li>`).join('') : '<li>No matches. Try another spelling.</li>';
+  } catch (e) { $('cityres').innerHTML = '<li>Couldn’t search. Check the Wi‑Fi connection.</li>'; }
+}
+$('citygo').onclick = searchCity;
+$('city').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchCity(); } });
+$('cityres').onclick = e => {
+  const b = e.target.closest('[data-pl]'); if (!b) return;
+  const p = places[+b.dataset.pl];
+  S.place = { name: p.name, region: p.admin1 || '', country: p.country || '', lat: p.latitude, lon: p.longitude };
+  saveS(); $('cityres').innerHTML = ''; $('city').value = ''; W = null; fill(); getWeather();
+};
+$('unit').onchange = () => { S.unit = $('unit').value; saveS(); W = null; getWeather(); };
+$('h24').onchange = () => { S.h24 = $('h24').value === '1'; saveS(); lastMin = -1; renderWx(); };
+$('calsave').onclick = () => { S.calUrl = $('calurl').value.trim(); saveS(); $('calstat').textContent = S.calUrl ? 'Checking…' : 'Calendar removed.'; CAL = null; getCal(); };
+[0, 1, 2].forEach(i => $('t' + i).addEventListener('input', () => { const v = $('t' + i).value; if (v !== todos[i].text) { todos[i].text = v; todos[i].done = false; todos[i].day = ''; save('dd.todos', todos); } }));
+$('cdadd').onclick = () => {
+  const name = $('cdname').value.trim(), date = $('cddate').value;
+  if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('cdname').focus(); return; }
+  cds.push({ id: Date.now(), name, date, yearly: $('cdyearly').checked }); save('dd.countdowns', cds);
+  $('cdname').value = ''; $('cddate').value = ''; $('cdyearly').checked = false; renderCdList();
+};
+$('cdlist').onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; cds = cds.filter(c => String(c.id) !== b.dataset.del); save('dd.countdowns', cds); renderCdList(); };
+$('phin').onchange = async () => {
+  const files = [...$('phin').files]; $('phcount').textContent = `Adding ${files.length} photo${files.length > 1 ? 's' : ''}…`;
+  for (const f of files) { const b = await shrink(f); if (b) await putPhoto(b); }
+  $('phin').value = ''; await loadKeys();
+  if (mem.length) $('phcount').textContent += ' This browser can’t store photos, so they’ll be gone after a restart.';
+};
+$('phclear').onclick = async () => { if (db) await idbReq('readwrite', s => s.clear()); mem = []; await loadKeys(); };
+$('rot').onchange = () => { S.rotate = +$('rot').value; saveS(); };
+$('nstart').onchange = () => { if ($('nstart').value) { S.nightStart = $('nstart').value; saveS(); } };
+$('nend').onchange = () => { if ($('nend').value) { S.nightEnd = $('nend').value; saveS(); } };
+$('ndim').onchange = () => { S.nightDim = $('ndim').value; saveS(); };
+$('sform').addEventListener('submit', e => e.preventDefault());
+$('bset').onclick = () => { fill(); $('settings').classList.add('open'); };
+$('sclose').onclick = () => { $('settings').classList.remove('open'); pi = 0; lastSwitch = Date.now(); show(); };
+
+// ---------- Clock and loops ----------
+let lastMin = -1, lastDay = dayKey(new Date());
+function tick() {
+  const now = new Date();
+  if (now.getMinutes() !== lastMin) {
+    lastMin = now.getMinutes();
+    $('hm').textContent = fmtT(now); $('ap').textContent = ampm(now);
+    $('date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    $('night').textContent = fmtT(now); moveNight();
+    if (cur() === 'next') show();
+    if (W) renderWx();
+  }
+  if (dayKey(now) !== lastDay) { lastDay = dayKey(now); rollTodos(); show(); }
+  if (Date.now() - lastSwitch > S.rotate * 1000 && !document.querySelector('.ov.open')) advance();
+  if (cur() === 'music') updMusic();
+  tickFocus(); applyNight(now);
+}
+async function wake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', wake);
+
+(async () => {
+  rollTodos(); renderWx(); show();
+  await spCallback();
+  db = await openDb(); await loadKeys(); show();
+  getWeather(); getCal(); spPoll(); wake(); tick();
+  setInterval(tick, 1000);
+  setInterval(spPoll, 8000);
+  setInterval(getWeather, 15 * 60e3);
+  setInterval(getCal, 10 * 60e3);
+  setInterval(() => { const r = () => Math.round(Math.random() * 10 - 5); $('app').style.transform = `translate(${r()}px,${r()}px)`; }, 120e3);
+  if (!S.place) { fill(); $('settings').classList.add('open'); }
+})();
+}
+</script>
+</body>
+</html>
