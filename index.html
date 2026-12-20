@@ -30,12 +30,22 @@ button,input,select{font:inherit;font-size:16px;color:var(--ink)}
 #wx svg{width:clamp(34px,10vh,52px);height:auto;flex:none}
 #wx .t{font:300 clamp(28px,11vh,52px)/1 "Inter Tight",system-ui,sans-serif}
 #wx .c{font-size:15px;line-height:1.3}#wx small{color:var(--soft);font-size:13px}
-#rain{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:clamp(40px,12vh,70px);align-items:end}
-#rain div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:3px}
-#rain i{display:block;background:var(--dusk);border-radius:3px;opacity:.75}
+#rain{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;height:clamp(64px,19vh,96px)}
+#rain div{display:flex;flex-direction:column;align-items:center;height:100%;gap:2px}
+#rain .ht{font-size:13px;line-height:1.1}#rain .ht.dim{color:var(--soft)}
+#rain .bar{flex:1;width:100%;display:flex;align-items:flex-end;position:relative}
+#rain i{display:block;width:100%;background:var(--dusk);border-radius:3px;opacity:.6}
 #rain i.wet{background:var(--rose);opacity:1}
-#rain b{font-size:11px;font-weight:400;color:var(--soft);height:13px;line-height:13px}
-#rainsum{font-size:14px;color:var(--soft);margin:0}
+#rain em{position:absolute;left:0;right:0;bottom:3px;text-align:center;font:500 10px/1 Inter,system-ui,sans-serif;color:#1a0f1f;font-style:normal}
+#rain b{font-size:11px;font-weight:400;color:var(--soft);height:13px;line-height:13px;white-space:nowrap}
+#rainsum{font-size:14px;color:var(--soft);margin:0;display:flex;justify-content:space-between;gap:8px}
+#rainsum .pg{display:flex;gap:5px;align-items:center;flex:none}#rainsum .pg i{width:6px;height:6px;border-radius:50%;background:var(--line)}#rainsum .pg i.on{background:var(--soft)}
+[hidden]{display:none!important}
+#wxmore{cursor:pointer;display:flex;flex-direction:column;gap:clamp(4px,1.5vh,12px)}
+#week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+#week div{display:flex;flex-direction:column;align-items:center;gap:0;font-size:13px;line-height:1.25}
+#week b{font-weight:400;color:var(--soft);font-size:12px}#week svg{width:clamp(16px,5.5vh,22px);height:auto;margin:1px 0}
+#week .hi{font-size:14px;white-space:nowrap}#week .lo{color:var(--soft);font-size:12px}#week .rp{font-size:11px;color:var(--dusk);min-height:14px}#week .rp.wet{color:var(--rose)}
 @media (orientation:portrait){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#clock{font-size:24vw}}
 </style>
 <div id="app">
@@ -43,8 +53,11 @@ button,input,select{font:inherit;font-size:16px;color:var(--ink)}
     <div id="clock"><span id="hm">--:--</span><span id="ap"></span></div>
     <div id="date"></div>
     <div id="wx"><p class="hint">Loading weather…</p></div>
-    <div id="rain"></div>
-    <p id="rainsum"></p>
+    <div id="wxmore" role="button" aria-label="Switch between the next 12 hours and the next 7 days">
+      <div id="rain"></div>
+      <div id="week" hidden></div>
+      <p id="rainsum"></p>
+    </div>
   </section>
 
   <style>
@@ -282,7 +295,7 @@ let W = load('dd.weather', null), wErr = false;
 async function getWeather() {
   if (!S.place) { renderWx(); return; }
   const f = S.unit === 'F' ? '&temperature_unit=fahrenheit&precipitation_unit=inch' : '';
-  const u = `https://api.open-meteo.com/v1/forecast?latitude=${S.place.lat}&longitude=${S.place.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2${f}`;
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${S.place.lat}&longitude=${S.place.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7${f}`;
   try {
     const r = await fetch(u); if (!r.ok) throw 0;
     W = await r.json(); W.at = Date.now(); W.unit = S.unit; wErr = false; save('dd.weather', W);
@@ -298,15 +311,30 @@ function renderWx() {
   const t0 = new Date(); t0.setMinutes(0, 0, 0);
   const i0 = W.hourly.time.findIndex(t => new Date(t) >= t0);
   if (i0 < 0) { $('rain').innerHTML = ''; $('rainsum').textContent = ''; return; }
-  const hrs = W.hourly.time.slice(i0, i0 + 12).map((t, i) => ({ d: new Date(t), p: W.hourly.precipitation_probability[i0 + i] ?? 0 }));
+  const hrs = W.hourly.time.slice(i0, i0 + 12).map((t, i) => ({ d: new Date(t), p: W.hourly.precipitation_probability[i0 + i] ?? 0, t: (W.hourly.temperature_2m || [])[i0 + i] }));
   $('rain').innerHTML = hrs.map((h, i) => {
     const hr = h.d.getHours(), lab = i % 3 ? '' : (i === 0 ? 'Now' : S.h24 ? pad(hr) : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`);
-    return `<div title="${h.p}%"><i class="${h.p >= 50 ? 'wet' : ''}" style="height:${Math.max(4, h.p)}%"></i><b>${lab}</b></div>`;
+    return `<div title="${h.p}% chance of rain"><span class="ht ${i % 3 ? 'dim' : ''}">${h.t == null ? '' : Math.round(h.t) + '°'}</span><span class="bar"><i class="${h.p >= 50 ? 'wet' : ''}" style="height:${Math.max(3, h.p)}%"></i>${h.p >= 30 ? `<em>${h.p}</em>` : ''}</span><b>${lab}</b></div>`;
   }).join('');
   const wet = hrs.find(h => h.p >= 50), max = Math.max(...hrs.map(h => h.p));
-  $('rainsum').textContent = wet ? (wet === hrs[0] ? `Rain likely now (${wet.p}%)` : `Rain likely from ${fmtT2(wet.d)} (${wet.p}%)`)
+  const hourSum = wet ? (wet === hrs[0] ? `Rain likely now (${wet.p}%)` : `Rain likely from ${fmtT2(wet.d)} (${wet.p}%)`)
     : max < 20 ? 'Dry for the next 12 hours' : `Small chance of rain, up to ${max}%`;
+  // 7-day view
+  const D = W.daily, week = S.wxView === 'week' && D.weather_code && D.time;
+  let sum = hourSum;
+  if (week) {
+    const days = D.time.slice(0, 7).map((t, i) => {
+      const [y, m, d] = t.split('-').map(Number), dt = new Date(y, m - 1, d);
+      return { dt, lab: i === 0 ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'short' }), code: D.weather_code[i], hi: D.temperature_2m_max[i], lo: D.temperature_2m_min[i], p: (D.precipitation_probability_max || [])[i] ?? 0 };
+    });
+    $('week').innerHTML = days.map(x => `<div><b>${x.lab}</b>${svg(wmo(x.code, 1)[1])}<span class="hi">${Math.round(x.hi)}° <span class="lo">${Math.round(x.lo)}°</span></span><span class="rp ${x.p >= 50 ? 'wet' : ''}">${x.p >= 20 ? x.p + '%' : ''}</span></div>`).join('');
+    const rainy = days.filter(x => x.p >= 50).map((x, i) => x.lab === 'Today' ? 'today' : x.lab);
+    sum = rainy.length ? `Rain likely ${rainy.length > 2 ? rainy.slice(0, -1).join(', ') + ' and ' + rainy.slice(-1) : rainy.join(' and ')}` : 'No rain expected this week';
+  }
+  $('rain').hidden = !!week; $('week').hidden = !week;
+  $('rainsum').innerHTML = `<span>${esc(sum)}</span><span class="pg" aria-hidden="true"><i class="${week ? '' : 'on'}"></i><i class="${week ? 'on' : ''}"></i></span>`;
 }
+$('wxmore').addEventListener('click', () => { S.wxView = S.wxView === 'week' ? 'hours' : 'week'; saveS(); renderWx(); });
 
 // ---------- Calendar ----------
 let CAL = load('dd.cal', null), calErr = '';
@@ -756,7 +784,7 @@ function tick() {
   tickFocus(); applyNight(now);
 }
 async function wake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', wake);
+document.addEventListener('visibilitychange', () => { wake(); if (!document.hidden) getCal(); });
 
 (async () => {
   rollTodos(); renderWx(); show();
@@ -766,7 +794,7 @@ document.addEventListener('visibilitychange', wake);
   setInterval(tick, 1000);
   setInterval(spPoll, 8000);
   setInterval(getWeather, 15 * 60e3);
-  setInterval(getCal, 10 * 60e3);
+  setInterval(() => { if (!document.body.classList.contains('noff')) getCal(); }, 3 * 60e3);
   setInterval(() => { const r = () => Math.round(Math.random() * 10 - 5); $('app').style.transform = `translate(${r()}px,${r()}px)`; }, 120e3);
   if (!S.place) { fill(); $('settings').classList.add('open'); }
 })();
